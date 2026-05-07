@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>SHOW UP | Gestão de Lembretes</title>
+  <style>
+    :root { --primary: #0056b3; --success: #2e7d32; --bg: #f8f9fa; --card: #fff; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 2rem; color: #333; }
+    .container { max-width: 950px; margin: 0 auto; }
+    .card { background: var(--card); padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
+    h1, h2, h3 { margin: 0 0 1rem 0; }
+    input, select, textarea { width: 100%; padding: 0.75rem; margin: 0.5rem 0 1rem; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 1rem; }
+    textarea { height: 110px; font-family: monospace; }
+    .row { display: flex; gap: 1rem; }
+    .btn { background: var(--primary); color: #fff; border: none; padding: 0.8rem 1.5rem; cursor: pointer; border-radius: 6px; font-weight: 500; font-size: 0.95rem; transition: 0.2s; }
+    .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-success { background: var(--success); }
+    .btn-outline { background: transparent; border: 2px solid var(--primary); color: var(--primary); }
+    .preview { background: #eef2f7; padding: 1rem; border-radius: 6px; margin-top: 0.5rem; white-space: pre-wrap; min-height: 50px; font-size: 0.95rem; }
+    .status { margin-top: 0.8rem; font-size: 0.9rem; font-weight: 500; }
+    .status.success { color: var(--success); }
+    .status.error { color: #d32f2f; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+    th, td { padding: 0.7rem; text-align: left; border-bottom: 1px solid #eee; }
+    th { background: #f1f5f9; font-weight: 600; }
+    .tag { display: inline-block; padding: 0.2rem 0.5rem; background: #e3f2fd; color: #1565c0; border-radius: 4px; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎻 SHOW UP | Gestão de Lembretes (Solução 1)</h1>
+    
+    <div class="card">
+      <h3>📝 Criar Template</h3>
+      <div class="row">
+        <input type="text" id="concert_title" placeholder="Ex: Concerto de Abertura 2026">
+        <select id="stage">
+          <option value="T7">T-7 Dias (Antecipação)</option>
+          <option value="T48">T-48 Horas (Decisão Crítica)</option>
+          <option value="T4">T-4 Horas (Logística)</option>
+        </select>
+      </div>
+      <textarea id="content" placeholder="Olá {{nome}}, em {{data}} às {{horario}} é o concerto {{obra}} no {{local}}..."></textarea>
+      <div class="row">
+        <button class="btn" onclick="saveTemplate()">💾 Salvar</button>
+        <button class="btn btn-outline" onclick="previewTemplate()">👁️ Preview</button>
+      </div>
+      <div id="previewBox" class="preview" style="display:none;"></div>
+    </div>
+
+    <div class="card">
+      <h3>📤 Teste no Telegram & Registro de Ação</h3>
+      <p style="font-size:0.9rem; color:#666; margin-top:-0.5rem;">Insira seu Chat ID para receber a mensagem com botões. O clique será logado automaticamente no DB.</p>
+      <input type="text" id="chat_id" placeholder="Chat ID Telegram (ex: 123456789)">
+      <div class="row">
+        <button class="btn btn-success" onclick="testSend()">📲 Enviar com Botões</button>
+        <button class="btn btn-outline" onclick="logClick()">🔘 Simular Clique (UI)</button>
+      </div>
+      <div id="statusMsg" class="status"></div>
+    </div>
+
+    <div class="card">
+      <h3>📦 Templates Salvos</h3>
+      <table>
+        <thead><tr><th>ID</th><th>Concerto</th><th>Etapa</th><th>Criado em</th></tr></thead>
+        <tbody id="tplTable">
+          {% for t in templates %}
+          <tr><td>{{ t.id }}</td><td>{{ t.concert_title }}</td><td><span class="tag">{{ t.stage }}</span></td><td>{{ t.created_at }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    async function saveTemplate() {
+      const title = document.getElementById('concert_title').value.trim();
+      const stage = document.getElementById('stage').value;
+      const content = document.getElementById('content').value.trim();
+      if(!title || !content) return alert('Preencha título e conteúdo.');
+      
+      const fd = new FormData();
+      fd.append('concert_title', title); fd.append('stage', stage); fd.append('content', content);
+      const res = await fetch('/api/template', { method: 'POST', body: fd });
+      if(res.ok) { location.reload(); }
+    }
+
+    async function previewTemplate() {
+      const rows = document.querySelectorAll('#tplTable tr');
+      const lastId = rows.length > 0 ? rows[rows.length-1].cells[0].innerText : null;
+      if(!lastId) return alert('Salve um template primeiro.');
+      
+      const res = await fetch(`/api/template/${lastId}/preview`);
+      const data = await res.json();
+      const box = document.getElementById('previewBox');
+      box.innerText = data.text || `⚠️ Erro: ${data.error}`;
+      box.style.display = 'block';
+    }
+
+    async function testSend() {
+      const chatId = document.getElementById('chat_id').value.trim();
+      const rows = document.querySelectorAll('#tplTable tr');
+      const lastId = rows.length > 0 ? rows[rows.length-1].cells[0].innerText : null;
+      if(!lastId || !chatId) return alert('Salve um template e insira um Chat ID válido.');
+      
+      document.getElementById('statusMsg').innerText = '⏳ Enviando...';
+      document.getElementById('statusMsg').className = 'status';
+      
+      const fd = new FormData(); fd.append('chat_id', chatId);
+      const res = await fetch(`/api/template/${lastId}/test`, { method: 'POST', body: fd });
+      const data = await res.json();
+      const msg = document.getElementById('statusMsg');
+      if(data.ok) {
+        msg.innerText = '✅ Mensagem enviada com botões! Clique neles no Telegram para logar no DB.';
+        msg.className = 'status success';
+      } else {
+        msg.innerText = `❌ Falha: ${data.data?.description || data.error}`;
+        msg.className = 'status error';
+      }
+    }
+
+    async function logClick() {
+      const rows = document.querySelectorAll('#tplTable tr');
+      const lastId = rows.length > 0 ? rows[rows.length-1].cells[0].innerText : null;
+      if(!lastId) return alert('Salve um template primeiro.');
+      
+      const res = await fetch('/api/log-button', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ template_id: parseInt(lastId), action: 'ui_simulated_click' })
+      });
+      const data = await res.json();
+      document.getElementById('statusMsg').innerText = `📝 Clique simulado registrado no banco.`;
+      document.getElementById('statusMsg').className = 'status success';
+    }
+  </script>
+</body>
+</html>
